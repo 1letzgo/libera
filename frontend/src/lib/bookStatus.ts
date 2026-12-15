@@ -1,7 +1,7 @@
 import type { BookSummary, Download } from '@/api/client'
 
 /** What a book looks like right now: the library's record plus any live download job. */
-export type BookState = 'downloaded' | 'downloading' | 'queued' | 'error' | 'unavailable' | 'none'
+export type BookState = 'in_library' | 'downloaded' | 'downloading' | 'queued' | 'error' | 'unavailable' | 'none'
 
 export interface BookStatus {
   state: BookState
@@ -19,7 +19,7 @@ export function isActive(job: Download | undefined): job is Download {
 }
 
 export function bookStatus(
-  book: Pick<BookSummary, 'download_status' | 'last_format'> & { is_downloadable?: boolean },
+  book: Pick<BookSummary, 'download_status' | 'last_format'> & { is_downloadable?: boolean; in_abs?: boolean | null },
   job?: Download,
 ): BookStatus {
   if (isActive(job)) {
@@ -36,6 +36,10 @@ export function bookStatus(
       dot: 'bg-busy',
       percent,
     }
+  }
+  // The end state: the connected Audiobookshelf server has a book with this ASIN.
+  if (book.in_abs) {
+    return { state: 'in_library', label: 'In library', text: 'text-ok-ink', dot: 'bg-ok', percent: 100 }
   }
   if (book.download_status === 'downloaded') {
     const fmt = book.last_format ? ` · ${book.last_format.toUpperCase()}` : ''

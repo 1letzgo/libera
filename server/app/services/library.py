@@ -38,7 +38,7 @@ class LibraryService:
         self.abs = None  # AudiobookshelfService, set at startup; adds "in_abs" to books
 
     def _with_abs(self, book: dict[str, Any]) -> dict[str, Any]:
-        book["in_abs"] = self.abs.in_abs(book.get("audible_id"), book.get("title"), book.get("authors", [])) \
+        book["in_abs"] = self.abs.in_abs(book.get("audible_id")) \
             if self.abs is not None else None
         return book
 

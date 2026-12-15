@@ -179,7 +179,6 @@
             <!-- 52 px cover; the 14 px gaps match the row's -->
             <span class="ml-[52px] flex-1">Title</span>
             <span class="hidden @4xl:block w-[150px] shrink">Genres</span>
-            <span v-if="absConnected" class="hidden @xl:block w-[64px] shrink-0 text-center">ABS</span>
             <span v-if="multipleAccounts" class="hidden @3xl:block w-[150px] shrink-0">Account</span>
             <span class="hidden @xl:block w-[100px] shrink-0">Added</span>
             <span class="w-[150px] shrink-0">Status</span>
@@ -352,6 +351,7 @@ const segments = computed(() => {
   ]
   // Only with an Audiobookshelf server connected: books it doesn't have yet.
   if (absConnected.value || library.segment === 'new') list.splice(1, 0, { value: 'new', label: 'New' })
+  if (absConnected.value || library.segment === 'in_library') list.splice(2, 0, { value: 'in_library', label: 'In library' })
   // Only shown while a download is running. Hidden and removed also stay while they are the current tab.
   if (library.segmentBooks.in_progress.length) list.push({ value: 'in_progress', label: 'In progress' })
   if (library.segmentBooks.hidden.length || library.segment === 'hidden') list.push({ value: 'hidden', label: 'Hidden' })

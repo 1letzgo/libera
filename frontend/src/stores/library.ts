@@ -18,7 +18,7 @@ export const sortOptions: { value: LibrarySort; label: string; defaultOrder: Sor
   { value: 'downloaded', label: 'Recently downloaded', defaultOrder: 'desc' },
 ]
 
-export type Segment = 'all' | 'new' | 'downloaded' | 'not_downloaded' | 'in_progress' | 'hidden' | 'removed'
+export type Segment = 'all' | 'new' | 'in_library' | 'downloaded' | 'not_downloaded' | 'in_progress' | 'hidden' | 'removed'
 export type ViewMode = 'list' | 'grid'
 
 const PAGE = 500 // the API's largest page; the whole library is loaded so counts and "select all" are exact
@@ -114,8 +114,9 @@ export const useLibraryStore = defineStore('library', () => {
   const segmentBooks = computed<Record<Segment, BookSummary[]>>(() => ({
     all: shelved.value,
     new: shelved.value.filter((b) => b.in_abs === false), // not on the Audiobookshelf server yet
+    in_library: shelved.value.filter((b) => stateOf(b) === 'in_library'),
     downloaded: shelved.value.filter((b) => stateOf(b) === 'downloaded'),
-    not_downloaded: shelved.value.filter((b) => stateOf(b) !== 'downloaded'),
+    not_downloaded: shelved.value.filter((b) => !['downloaded', 'in_library'].includes(stateOf(b))),
     in_progress: shelved.value.filter((b) => ['queued', 'downloading'].includes(stateOf(b))),
     hidden: books.value.filter((b) => b.is_hidden && !b.is_deleted),
     removed: books.value.filter((b) => b.is_deleted),

@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from app.events import EventBus
-from app.services.audiobookshelf import AbsError, AbsIndex, AudiobookshelfService, author_key, norm
+from app.services.audiobookshelf import AbsError, AbsIndex, AudiobookshelfService
 from tests.conftest import add_account, import_books, make_book
 
 ITEMS = [
@@ -27,42 +27,36 @@ def abs_transport(token="tok", items=ITEMS, calls=None):
     return httpx.MockTransport(handler)
 
 
-def test_norm_and_author_key():
-    assert norm("Die Känguru-Chroniken: Ansichten") == "diekanguruchroniken"
-    assert author_key("J. R. R. Tolkien") == author_key("J.R.R. Tolkien, Wolfgang Krege") == "tolkien"
-
-
 def test_index_matching():
     idx = AbsIndex()
     for it in ITEMS:
         m = it["media"]["metadata"]
-        idx.add(asin=m.get("asin"), title=m["title"], author=m["authorName"], path=it["relPath"])
-    assert idx.contains("B0HOBBIT01", "anything", [])  # ASIN from libera's folder name
-    assert idx.contains("B0META0001", "x", [])  # ASIN from ABS metadata, case-insensitive
-    assert idx.contains("OTHER", "Die Känguru-Chroniken", ["Marc-Uwe Kling"])  # title + author
-    assert not idx.contains("OTHER", "Die Känguru-Chroniken", ["Someone Else"])
-    assert not idx.contains("OTHER", "Unknown", ["Marc-Uwe Kling"])
+        idx.add(asin=m.get("asin"), path=it["relPath"])
+    assert idx.contains("B0HOBBIT01")  # ASIN from libera's folder name
+    assert idx.contains("b0meta0001")  # ASIN from ABS metadata, case-insensitive
+    assert not idx.contains("B0KANGURU1")  # same title in ABS but no ASIN: no match by title
+    assert not idx.contains(None)
 
 
 @pytest.mark.asyncio
 async def test_sync_and_errors(db):
     svc = AudiobookshelfService(db, EventBus(), env={}, transport=abs_transport())
-    assert svc.in_abs("B0HOBBIT01", "", []) is None and not svc.configured
+    assert svc.in_abs("B0HOBBIT01") is None and not svc.configured
     with pytest.raises(AbsError):
         await svc.sync()
     svc.configure("http://abs.local:13378/", "tok")
     status = await svc.sync()
     assert status["error"] is None and status["item_count"] == 3 and status["url"] == "http://abs.local:13378"
     assert "token" not in status and status["token_set"] is True
-    assert svc.in_abs("B0HOBBIT01", "", []) is True and svc.in_abs("NOPE", "Nope", []) is False
+    assert svc.in_abs("B0HOBBIT01") is True and svc.in_abs("NOPE") is False
 
     svc.configure(None, "wrong")
     status = await svc.sync()
     assert "token" in status["error"]
-    assert svc.in_abs("B0HOBBIT01", "", []) is True  # the last good index stays
+    assert svc.in_abs("B0HOBBIT01") is True  # the last good index stays
 
     svc.configure("", None)
-    assert svc.in_abs("B0HOBBIT01", "", []) is None
+    assert svc.in_abs("B0HOBBIT01") is None
     with pytest.raises(ValueError):
         svc.configure("abs.local", None)
 

@@ -18,4 +18,11 @@ describe('bookStatus', () => {
     const status = bookStatus({ download_status: 'not_downloaded', last_format: null, is_downloadable: true })
     expect(status.state).toBe('none')
   })
+
+  it('marks books on the Audiobookshelf server (by ASIN) as in library, the end state', () => {
+    expect(bookStatus({ download_status: 'downloaded', last_format: 'm4b', in_abs: true }).state).toBe('in_library')
+    expect(bookStatus({ download_status: 'not_downloaded', last_format: null, in_abs: true }).label).toBe('In library')
+    expect(bookStatus({ download_status: 'downloaded', last_format: 'm4b', in_abs: false }).state).toBe('downloaded')
+    expect(bookStatus({ download_status: 'not_downloaded', last_format: null, in_abs: null }).state).toBe('none')
+  })
 })

@@ -25,14 +25,12 @@
             <span v-else class="size-2 rounded-full" :class="status.dot" />{{ status.label }}
           </span>
           <span v-if="added" class="text-ink-soft">Added {{ added }}</span>
-          <span v-if="book.in_abs" class="chip shrink-0 @xl:hidden" title="Already on your Audiobookshelf server">In ABS</span>
         </span>
       </span>
       <!-- Columns appear as the list gets wider (it narrows when the book panel is open). -->
       <span class="hidden @4xl:flex w-[150px] shrink flex-wrap gap-1">
         <span v-for="g in book.genres.slice(0, 2)" :key="g" class="chip max-w-full truncate" :title="g">{{ g }}</span>
       </span>
-      <span v-if="book.in_abs !== null" class="hidden @xl:flex w-[64px] shrink-0 justify-center"><span v-if="book.in_abs" class="chip shrink-0" title="Already on your Audiobookshelf server">In ABS</span></span>
       <span v-if="account" class="hidden @3xl:block w-[150px] shrink-0 truncate text-[13px] text-ink-soft" :title="account">{{ account }}</span>
       <span class="hidden @xl:block w-[100px] shrink-0 text-[13px] text-ink-soft" :title="added ? `Added to your Audible library on ${added}` : undefined">{{ added || '—' }}</span>
     </button>

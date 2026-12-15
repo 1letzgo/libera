@@ -1,9 +1,9 @@
 """Audiobookshelf: which library books are already on a connected Audiobookshelf server.
 
-The server's book libraries are read into an in-memory index (ASINs, folder paths and
-title/author keys), refreshed periodically and on demand. Books are matched by ASIN
-(Audiobookshelf's metadata or the "[ASIN]" in libera's own folder names), and otherwise
-by title plus first author.
+The server's book libraries are read into an in-memory set of ASINs, refreshed
+periodically and on demand. A book counts as "in the library" only when its ASIN is
+there: from Audiobookshelf's metadata or the "[ASIN]" in libera's own folder names.
+There is no matching by title.
 
 The URL and API token are saved in the settings table (ABS_URL/ABS_TOKEN in the
 environment are the defaults). The token is never returned by the API.
@@ -15,10 +15,9 @@ import asyncio
 import logging
 import os
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Iterable
+from typing import Any
 
 import httpx
 
@@ -39,55 +38,22 @@ class AbsError(RuntimeError):
     pass
 
 
-def norm(text: str | None) -> str:
-    """Lowercase letters and digits only, accents dropped, subtitle (after ':' or ' - ') cut off."""
-    if not text:
-        return ""
-    text = re.split(r":| - | – ", text, maxsplit=1)[0]
-    text = unicodedata.normalize("NFKD", text)
-    text = "".join(c for c in text if not unicodedata.combining(c))
-    return re.sub(r"[^0-9a-z]+", "", text.lower())
-
-
-def author_key(name: str | None) -> str:
-    """The author's last name, so "J. R. R. Tolkien" and "J.R.R. Tolkien" match."""
-    if not name:
-        return ""
-    first = re.split(r",|&| and | und ", name, maxsplit=1)[0].strip()
-    parts = first.split()
-    return norm(parts[-1]) if parts else ""
 
 
 @dataclass
 class AbsIndex:
     asins: set[str] = field(default_factory=set)
-    titles: set[tuple[str, str]] = field(default_factory=set)  # (title, author last name)
-    title_only: set[str] = field(default_factory=set)  # items without an author
     count: int = 0
 
-    def add(self, *, asin: str | None, title: str | None, author: str | None, path: str | None) -> None:
+    def add(self, *, asin: str | None, path: str | None) -> None:
         self.count += 1
         if asin:
             self.asins.add(asin.strip().upper())
         for m in _ASIN_RE.finditer((path or "").upper()):
             self.asins.add(m.group(1) or m.group(2))
-        t = norm(title)
-        if t:
-            a = author_key(author)
-            if a:
-                self.titles.add((t, a))
-            else:
-                self.title_only.add(t)
 
-    def contains(self, audible_id: str | None, title: str | None, authors: Iterable[str]) -> bool:
-        if audible_id and audible_id.upper() in self.asins:
-            return True
-        t = norm(title)
-        if not t:
-            return False
-        if t in self.title_only:
-            return True
-        return any((t, author_key(a)) in self.titles for a in authors)
+    def contains(self, audible_id: str | None) -> bool:
+        return bool(audible_id) and audible_id.strip().upper() in self.asins
 
 
 class AudiobookshelfService:
@@ -149,11 +115,11 @@ class AudiobookshelfService:
 
     # --- matching -------------------------------------------------------------------------
 
-    def in_abs(self, audible_id: str | None, title: str | None, authors: Iterable[str]) -> bool | None:
+    def in_abs(self, audible_id: str | None) -> bool | None:
         """True/False once synced; None when no server is connected or it hasn't been read yet."""
         if self._index is None:
             return None
-        return self._index.contains(audible_id, title, authors)
+        return self._index.contains(audible_id)
 
     # --- sync -----------------------------------------------------------------------------
 
@@ -191,9 +157,7 @@ class AudiobookshelfService:
                         results = data.get("results", [])
                         for item in results:
                             meta = (item.get("media") or {}).get("metadata") or {}
-                            index.add(asin=meta.get("asin"), title=meta.get("title"),
-                                      author=meta.get("authorName") or _first_author(meta),
-                                      path=item.get("relPath") or item.get("path"))
+                            index.add(asin=meta.get("asin"), path=item.get("relPath") or item.get("path"))
                         total = data.get("total", 0)
                         page += 1
                         if not results or page * PAGE_SIZE >= total:
@@ -238,10 +202,3 @@ class AudiobookshelfService:
                 except Exception:  # never let the refresher die
                     log.exception("audiobookshelf refresh")
             await asyncio.sleep(SYNC_INTERVAL_S)
-
-
-def _first_author(meta: dict) -> str:
-    authors = meta.get("authors") or []
-    if authors and isinstance(authors[0], dict):
-        return authors[0].get("name", "")
-    return ""
