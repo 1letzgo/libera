@@ -78,3 +78,47 @@ def test_api_and_library_flag(client, db):
     assert flags == {"B0HOBBIT01": True, "B0NEW00001": False}
     book_id = next(b["id"] for b in client.get("/api/library").json() if b["audible_id"] == "B0NEW00001")
     assert client.get(f"/api/library/{book_id}").json()["in_abs"] is False
+
+
+@pytest.mark.asyncio
+async def test_finished_download_triggers_rescan(db, monkeypatch):
+    """A download reported "done" on the event bus makes the service scan and re-read soon after."""
+    import asyncio
+
+    import httpx
+
+    from app.events import EventBus
+    from app.services import audiobookshelf as absmod
+
+    calls: list[str] = []
+    asins = {"value": []}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(f"{request.method} {request.url.path}")
+        if request.url.path == "/api/libraries":
+            return httpx.Response(200, json={"libraries": [{"id": "lib1", "mediaType": "book"}]})
+        if request.url.path.endswith("/scan"):
+            return httpx.Response(200)
+        items = [{"media": {"metadata": {"asin": a}}} for a in asins["value"]]
+        return httpx.Response(200, json={"results": items, "total": len(items)})
+
+    monkeypatch.setattr(absmod, "AFTER_DOWNLOAD_S", (0,))
+
+    events = EventBus()
+    events.attach(asyncio.get_running_loop())
+    svc = absmod.AudiobookshelfService(db, events, env={"ABS_URL": "http://abs", "ABS_TOKEN": "t"},
+                                       transport=httpx.MockTransport(handler))
+    await svc.sync()
+    assert svc.in_abs("B0TESTTEST") is False
+
+    svc._watch_task = asyncio.get_running_loop().create_task(svc._watch_downloads())
+    await asyncio.sleep(0)
+    asins["value"] = ["B0TESTTEST"]
+    events.publish("download.updated", "d1", {"status": "done"})
+    for _ in range(50):
+        await asyncio.sleep(0.01)
+        if svc.in_abs("B0TESTTEST"):
+            break
+    await svc.stop()
+    assert svc.in_abs("B0TESTTEST") is True
+    assert "POST /api/libraries/lib1/scan" in calls

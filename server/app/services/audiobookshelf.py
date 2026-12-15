@@ -29,7 +29,9 @@ log = logging.getLogger(__name__)
 
 URL_KEY = "abs_url"
 TOKEN_KEY = "abs_token"
-SYNC_INTERVAL_S = 30 * 60
+SYNC_INTERVAL_S = 60  # the server is re-read every minute: one request per book library
+# After libera finishes a download, Audiobookshelf needs a moment to scan the new folder.
+AFTER_DOWNLOAD_S = (10, 30, 90, 300)
 PAGE_SIZE = 1000
 _ASIN_RE = re.compile(r"\[([0-9A-Z]{10})\]|\b(B0[0-9A-Z]{8})\b")  # "Title [ASIN]" folders, bare Audible ASINs
 
@@ -70,6 +72,9 @@ class AudiobookshelfService:
         self._error: str | None = None
         self._lock = asyncio.Lock()
         self._task: asyncio.Task | None = None
+        self._watch_task: asyncio.Task | None = None
+        self._followups: set[asyncio.Task] = set()
+        self._library_ids: list[str] = []
 
     # --- configuration --------------------------------------------------------------------
 
@@ -123,12 +128,13 @@ class AudiobookshelfService:
 
     # --- sync -----------------------------------------------------------------------------
 
-    async def sync(self) -> dict[str, Any]:
+    async def sync(self, force_announce: bool = True) -> dict[str, Any]:
         """Read the server's book libraries into the index. Errors are kept in status()."""
         url, token = self._credentials()
         if not (url and token):
             raise AbsError("Audiobookshelf is not configured")
         async with self._lock:
+            before = (self._index.asins if self._index else None, self._error)
             try:
                 self._index = await self._fetch(url, token)
                 self._synced_at = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -137,12 +143,15 @@ class AudiobookshelfService:
             except AbsError as e:
                 self._error = str(e)
                 log.warning("audiobookshelf sync failed: %s", e)
-        self._announce()
+            changed = before != (self._index.asins if self._index else None, self._error)
+        if changed or force_announce:
+            self._announce()
         return self.status()
 
     async def _fetch(self, url: str, token: str) -> AbsIndex:
         headers = {"Authorization": f"Bearer {token}"}
         index = AbsIndex()
+        library_ids: list[str] = []
         try:
             async with httpx.AsyncClient(base_url=url, headers=headers, timeout=30,
                                          transport=self._transport) as client:
@@ -150,6 +159,7 @@ class AudiobookshelfService:
                 for lib in libs.get("libraries", []):
                     if lib.get("mediaType", "book") != "book":
                         continue
+                    library_ids.append(lib["id"])
                     page = 0
                     while True:
                         data = await self._get(client, f"/api/libraries/{lib['id']}/items",
@@ -164,7 +174,31 @@ class AudiobookshelfService:
                             break
         except httpx.HTTPError as e:
             raise AbsError(f"cannot reach Audiobookshelf: {e.__class__.__name__}") from e
+        self._library_ids = library_ids
         return index
+
+    async def _request_scan(self) -> None:
+        """Ask Audiobookshelf to scan its book libraries now (needs an admin token; best effort)."""
+        url, token = self._credentials()
+        if not (url and token and self._library_ids):
+            return
+        try:
+            async with httpx.AsyncClient(base_url=url, headers={"Authorization": f"Bearer {token}"},
+                                         timeout=30, transport=self._transport) as client:
+                for lib_id in self._library_ids:
+                    r = await client.post(f"/api/libraries/{lib_id}/scan")
+                    if r.status_code >= 400:
+                        log.info("audiobookshelf scan of %s not started (%d)", lib_id, r.status_code)
+        except httpx.HTTPError as e:
+            log.info("audiobookshelf scan request failed: %s", e.__class__.__name__)
+
+    async def _after_download(self) -> None:
+        await self._request_scan()
+        for delay in AFTER_DOWNLOAD_S:
+            await asyncio.sleep(delay)
+            if not self.configured:
+                return
+            await self.sync(force_announce=False)
 
     @staticmethod
     async def _get(client: httpx.AsyncClient, path: str, params: dict | None = None) -> dict:
@@ -184,21 +218,37 @@ class AudiobookshelfService:
     # --- background refresh -----------------------------------------------------------------
 
     def start(self) -> None:
-        self._task = asyncio.get_running_loop().create_task(self._loop())
+        loop = asyncio.get_running_loop()
+        self._task = loop.create_task(self._loop())
+        self._watch_task = loop.create_task(self._watch_downloads())
 
     async def stop(self) -> None:
-        if self._task:
-            self._task.cancel()
-            try:
-                await self._task
-            except asyncio.CancelledError:
-                pass
+        for task in [self._task, self._watch_task, *self._followups]:
+            if task:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+
+    async def _watch_downloads(self) -> None:
+        """A finished download lands in the folder Audiobookshelf watches: re-read it soon after."""
+        with self._events.subscribe() as sub:
+            while True:
+                event = await sub.next()
+                if event.type != "download.updated" or event.data.get("status") != "done":
+                    continue
+                if not self.configured:
+                    continue
+                task = asyncio.get_running_loop().create_task(self._after_download())
+                self._followups.add(task)
+                task.add_done_callback(self._followups.discard)
 
     async def _loop(self) -> None:
         while True:
             if self.configured:
                 try:
-                    await self.sync()
+                    await self.sync(force_announce=False)
                 except Exception:  # never let the refresher die
                     log.exception("audiobookshelf refresh")
             await asyncio.sleep(SYNC_INTERVAL_S)

@@ -347,7 +347,6 @@ const segments = computed(() => {
   const list: { value: Segment; label: string }[] = [
     { value: 'all', label: 'All' },
     { value: 'new', label: 'New' },
-    { value: 'downloaded', label: 'Downloaded' },
   ]
   // The end state; only with an Audiobookshelf server connected.
   if (absConnected.value || library.segment === 'in_library') list.push({ value: 'in_library', label: 'In library' })
