@@ -11,6 +11,7 @@ from fastapi import Depends, Request
 
 from .events import EventBus
 from .services.accounts import AccountsService
+from .services.audiobookshelf import AudiobookshelfService
 from .services.downloads import DownloadsService
 from .services.layout_move import LibraryMoveService
 from .services.library import LibraryService
@@ -19,6 +20,10 @@ from .services.settings import SettingsService
 
 def get_account_svc(request: Request) -> AccountsService:
     return request.app.state.ctx.accounts
+
+
+def get_abs_svc(request: Request) -> AudiobookshelfService:
+    return request.app.state.ctx.audiobookshelf
 
 
 def get_download_svc(request: Request) -> DownloadsService:
@@ -42,6 +47,7 @@ def get_settings_svc(request: Request) -> SettingsService:
 
 
 AccountSvc = Annotated[AccountsService, Depends(get_account_svc)]
+AbsSvc = Annotated[AudiobookshelfService, Depends(get_abs_svc)]
 DownloadSvc = Annotated[DownloadsService, Depends(get_download_svc)]
 EventBusDep = Annotated[EventBus, Depends(get_event_bus)]
 LibrarySvc = Annotated[LibraryService, Depends(get_library_svc)]

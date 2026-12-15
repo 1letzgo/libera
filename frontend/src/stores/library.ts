@@ -18,7 +18,7 @@ export const sortOptions: { value: LibrarySort; label: string; defaultOrder: Sor
   { value: 'downloaded', label: 'Recently downloaded', defaultOrder: 'desc' },
 ]
 
-export type Segment = 'all' | 'downloaded' | 'not_downloaded' | 'in_progress' | 'hidden' | 'removed'
+export type Segment = 'all' | 'new' | 'downloaded' | 'not_downloaded' | 'in_progress' | 'hidden' | 'removed'
 export type ViewMode = 'list' | 'grid'
 
 const PAGE = 500 // the API's largest page; the whole library is loaded so counts and "select all" are exact
@@ -93,7 +93,8 @@ export const useLibraryStore = defineStore('library', () => {
       const loaded = new Map(books.value.map((b) => [b.id, b]))
       books.value = all.map((b) => {
         const current = loaded.get(b.id)
-        return current && !isNewer(b.updated_at, current.updated_at) ? current : b
+        // in_abs comes from the Audiobookshelf server, not the book's record: always take the fresh one.
+        return current && !isNewer(b.updated_at, current.updated_at) ? { ...current, in_abs: b.in_abs } : b
       })
       // Keep the selection to books that are still listed.
       const ids = new Set(all.map((b) => b.id))
@@ -112,6 +113,7 @@ export const useLibraryStore = defineStore('library', () => {
 
   const segmentBooks = computed<Record<Segment, BookSummary[]>>(() => ({
     all: shelved.value,
+    new: shelved.value.filter((b) => b.in_abs === false), // not on the Audiobookshelf server yet
     downloaded: shelved.value.filter((b) => stateOf(b) === 'downloaded'),
     not_downloaded: shelved.value.filter((b) => stateOf(b) !== 'downloaded'),
     in_progress: shelved.value.filter((b) => ['queued', 'downloading'].includes(stateOf(b))),

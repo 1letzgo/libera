@@ -7,6 +7,7 @@
       >
         <BookCover :src="book.cover_url" :title="book.title" :author="book.authors[0]" />
       </span>
+      <span v-if="book.in_abs" class="chip self-start" title="Already on your Audiobookshelf server">In ABS</span>
       <span class="text-sm font-semibold leading-[1.3] line-clamp-2">{{ book.title }}</span>
     </button>
     <UnavailablePopover v-if="status.state === 'unavailable'" trigger-class="inline-flex cursor-pointer items-center gap-1.5 self-start text-xs font-medium text-ink-soft transition-colors hover:text-ink" />

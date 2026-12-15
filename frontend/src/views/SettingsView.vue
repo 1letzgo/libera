@@ -52,6 +52,31 @@
           </div>
         </section>
 
+        <section class="lg:col-span-2 card flex flex-col gap-4 p-5 md:p-6" aria-labelledby="s-abs">
+          <h2 id="s-abs" class="text-base font-semibold">Audiobookshelf</h2>
+          <p class="text-xs text-ink-soft">
+            Connect your Audiobookshelf server to see which books it already has. Books it doesn't have are listed under
+            “New” in the library. It is read every 30 minutes and when you refresh here.
+          </p>
+          <div class="grid gap-4 md:grid-cols-2">
+            <label class="flex flex-col gap-1.5 text-sm font-medium">
+              Server URL
+              <Input v-model="absUrl" class="h-10 font-normal" type="url" placeholder="http://192.168.1.10:13378" autocomplete="off" />
+            </label>
+            <label class="flex flex-col gap-1.5 text-sm font-medium">
+              API token
+              <Input v-model="absToken" class="h-10 font-normal" type="password" autocomplete="off"
+                :placeholder="abs?.token_set ? 'Saved (leave empty to keep it)' : 'Settings → Users → your user → API token'" />
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <button type="button" class="btn-secondary" :disabled="absBusy || !absUrl" @click="saveAbs">{{ absBusy ? 'Connecting…' : 'Save & connect' }}</button>
+            <button v-if="abs?.configured" type="button" class="btn-secondary" :disabled="absBusy" @click="syncAbs"><RefreshCwIcon class="size-4" />Refresh</button>
+            <button v-if="abs?.configured" type="button" class="btn-secondary" :disabled="absBusy" @click="disconnectAbs">Disconnect</button>
+            <span class="text-sm" :class="abs?.error || absMessage ? 'text-destructive' : 'text-ink-soft'" role="status">{{ absLine }}</span>
+          </div>
+        </section>
+
         <section class="lg:col-span-2 card flex flex-col gap-5 p-5 md:p-6" aria-labelledby="s-layout">
           <h2 id="s-layout" class="text-base font-semibold">Library structure</h2>
           <LayoutCurrent :layout="settings.naming" @change="settingsStore.openLayoutDialog()" />
@@ -70,9 +95,10 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
-import { DownloadIcon, SearchIcon } from '@lucide/vue'
-import type { Settings } from '@/api/client'
+import { DownloadIcon, RefreshCwIcon, SearchIcon } from '@lucide/vue'
+import type { AbsStatus, Settings } from '@/api/client'
 import { api } from '@/api/client'
+import { Input } from '@/components/ui/input'
 import LayoutCurrent from '@/components/shared/LayoutCurrent.vue'
 import { SelectField, type SelectOption } from '@/components/ui/select'
 import { useSettingsStore } from '@/stores/settings'
@@ -117,6 +143,8 @@ watch(
 onMounted(async () => {
   try {
     settings.value = await api.settings.get()
+    abs.value = await api.audiobookshelf.status()
+    absUrl.value = abs.value.url
   } catch (e) {
     loadError.value = e instanceof Error ? e.message : String(e)
   }
@@ -159,5 +187,41 @@ async function rescan() {
   } finally {
     rescanning.value = false
   }
+}
+
+// --- Audiobookshelf ---------------------------------------------------------------------
+const abs = ref<AbsStatus | null>(null)
+const absUrl = ref('')
+const absToken = ref('') // never loaded: the server keeps it
+const absBusy = ref(false)
+const absMessage = ref('')
+
+const absLine = computed(() => {
+  if (absMessage.value) return absMessage.value
+  const a = abs.value
+  if (!a?.configured) return 'Not connected'
+  if (a.error) return a.error
+  if (!a.synced_at) return 'Not read yet'
+  return `${a.item_count} item${a.item_count === 1 ? '' : 's'} · read ${new Date(a.synced_at).toLocaleString()}`
+})
+
+async function absCall(fn: () => Promise<AbsStatus>) {
+  absBusy.value = true
+  absMessage.value = ''
+  try {
+    abs.value = await fn()
+    absToken.value = ''
+  } catch (e) {
+    absMessage.value = `Failed: ${e instanceof Error ? e.message : e}`
+  } finally {
+    absBusy.value = false
+  }
+}
+
+const saveAbs = () => absCall(() => api.audiobookshelf.configure({ url: absUrl.value, token: absToken.value || undefined }))
+const syncAbs = () => absCall(() => api.audiobookshelf.sync())
+async function disconnectAbs() {
+  await absCall(() => api.audiobookshelf.configure({ url: '', token: '' }))
+  absUrl.value = ''
 }
 </script>

@@ -64,6 +64,7 @@ export interface BookSummary {
   date_added: string
   has_pdf: boolean | null // a companion PDF exists; null until the next library sync
   updated_at: string | null // ISO UTC; which copy is newer when a snapshot and an event cross
+  in_abs: boolean | null // already on the connected Audiobookshelf server; null: none connected/read yet
 }
 
 export interface BookDetail {
@@ -92,6 +93,18 @@ export interface BookDetail {
   planned_path: string // where a download would go with the current settings
   has_pdf: boolean | null // a companion PDF exists; null until the next library sync
   updated_at: string | null // ISO UTC; which copy is newer when a snapshot and an event cross
+  in_abs: boolean | null
+}
+
+/** The connected Audiobookshelf server (the API token is never returned). */
+export interface AbsStatus {
+  configured: boolean
+  url: string
+  token_set: boolean
+  synced_at: string | null // ISO UTC of the last successful read
+  item_count: number
+  error: string | null // the last read's failure
+  syncing: boolean
 }
 
 export type JobStatus = 'queued' | 'downloading' | 'decrypt_queued' | 'decrypting' | 'done' | 'failed' | 'cancelled'
@@ -220,6 +233,13 @@ export const api = {
     cancel: (id: string) => request<void>('DELETE', `/downloads/${id}`),
     retry: (id: string) => request<{ id: string }>('POST', `/downloads/${id}/retry`),
     retryFailed: () => request<{ downloads: { id: string }[] }>('POST', '/downloads/retry-failed'),
+  },
+
+  audiobookshelf: {
+    status: () => request<AbsStatus>('GET', '/audiobookshelf'),
+    /** url "" disconnects; token undefined keeps the saved one. Reads the server right away. */
+    configure: (body: { url?: string; token?: string }) => request<AbsStatus>('PUT', '/audiobookshelf', body),
+    sync: () => request<AbsStatus>('POST', '/audiobookshelf/sync'),
   },
 
   settings: {

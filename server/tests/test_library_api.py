@@ -18,7 +18,8 @@ def test_list_and_sort(client, db):
     book = client.get("/api/library").json()[0]
     assert set(book) == {"id", "audible_id", "title", "cover_url", "download_status", "is_finished",
                          "is_deleted", "is_hidden", "is_downloadable", "tags", "account_id", "account_ids", "authors",
-                         "narrators", "genres", "last_format", "length_minutes", "date_added", "has_pdf", "updated_at"}
+                         "narrators", "genres", "last_format", "length_minutes", "date_added", "has_pdf", "updated_at",
+                         "in_abs"}
     assert (book["authors"], book["is_hidden"]) == (["A"], False)
     assert book["is_finished"] is False
 

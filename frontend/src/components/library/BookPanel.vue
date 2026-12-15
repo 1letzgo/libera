@@ -30,6 +30,9 @@
           <span v-if="book.audible_rating">★ {{ book.audible_rating.toFixed(1) }}</span>
           <span v-if="book.publisher">{{ book.publisher }}</span>
         </p>
+        <p v-if="inAbs !== null" class="mt-1 text-xs font-semibold" :class="inAbs ? 'text-ok-ink' : 'text-ink-soft'">
+          {{ inAbs ? 'Already on your Audiobookshelf server' : 'New: not on your Audiobookshelf server yet' }}
+        </p>
       </div>
 
       <!-- What can be done now depends on the book's state. -->
@@ -189,6 +192,8 @@ const isDownloadable = computed(() => (summary.value ?? book.value)?.is_download
 const status = computed(() =>
   bookStatus(summary.value ?? book.value ?? { download_status: 'not_downloaded', last_format: null, is_downloadable: true }, job.value),
 )
+// The list's copy follows Audiobookshelf refreshes; the detail is loaded once.
+const inAbs = computed(() => summary.value?.in_abs ?? book.value?.in_abs ?? null)
 const showFiles = computed(() => status.value.state !== 'unavailable' || !!book.value?.file_path || !!files.value?.found)
 // Downloads from before paths were recorded only have the computed location.
 const filesLabel = computed(() =>

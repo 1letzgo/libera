@@ -35,6 +35,12 @@ class LibraryService:
         self._db = db
         self._config = config
         self._events = events
+        self.abs = None  # AudiobookshelfService, set at startup; adds "in_abs" to books
+
+    def _with_abs(self, book: dict[str, Any]) -> dict[str, Any]:
+        book["in_abs"] = self.abs.in_abs(book.get("audible_id"), book.get("title"), book.get("authors", [])) \
+            if self.abs is not None else None
+        return book
 
     # --- import -------------------------------------------------------------------------
 
@@ -78,7 +84,7 @@ class LibraryService:
                                        account_id=account_id)
             ids = [r["id"] for r in rows]
             people, genre_names = repo.contributors(s, ids), repo.genres(s, ids)
-        return [_summary(r, people[r["id"]], genre_names[r["id"]]) for r in rows]
+        return [self._with_abs(_summary(r, people[r["id"]], genre_names[r["id"]])) for r in rows]
 
     def book_summary(self, book_id: int) -> dict[str, Any] | None:
         """One book as list_books shows it (the data of a book.updated event)."""
@@ -86,7 +92,8 @@ class LibraryService:
             r = repo.get_summary(s, book_id)
             if r is None:
                 return None
-            return _summary(r, repo.contributors(s, [book_id])[book_id], repo.genres(s, [book_id])[book_id])
+            return self._with_abs(_summary(r, repo.contributors(s, [book_id])[book_id],
+                                           repo.genres(s, [book_id])[book_id]))
 
     def publish_book(self, book_id: int) -> None:
         """Announce a book's new download state to open event streams."""
@@ -112,7 +119,7 @@ class LibraryService:
                 "narrators": people["narrator"],
                 "series": [{"name": x["name"], "index": x["idx"]} for x in repo.series_of(s, book_id)],
             }
-        return book
+        return self._with_abs(book)
 
     def contributors(self, book_id: int) -> dict[str, list[str]]:
         with self._db.session() as s:

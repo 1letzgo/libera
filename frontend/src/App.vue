@@ -27,6 +27,10 @@ const settings = useSettingsStore()
 const stream = useEventStream()
 stream.on('download.updated', (download) => downloads.upsert(download))
 stream.on('book.updated', (book) => library.upsertBook(book))
+// The Audiobookshelf server was (re)read: which books it has may have changed.
+stream.on('abs.updated', () => {
+  if (library.books.length) library.fetchBooks()
+})
 // The stream has no replay: whatever happened while it was down comes from fresh snapshots.
 stream.onOpen(() => {
   downloads.load()

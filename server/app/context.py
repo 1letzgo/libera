@@ -13,6 +13,7 @@ from .events import EventBus
 if TYPE_CHECKING:
     from .audible_api.client import AudibleClient
     from .services.accounts import AccountsService
+    from .services.audiobookshelf import AudiobookshelfService
     from .services.downloads import DownloadsService
     from .services.layout_move import LibraryMoveService
     from .services.library import LibraryService
@@ -36,3 +37,4 @@ class AppContext:
     task_queue: "TaskQueueService"
     task_registry: "TaskRegistry"
     task_workers: "list[TaskWorker]"
+    audiobookshelf: "AudiobookshelfService | None" = None

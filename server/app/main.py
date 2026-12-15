@@ -12,6 +12,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import PlainTextResponse
 
 from .api import accounts as accounts_api
+from .api import audiobookshelf as abs_api
 from .api import downloads as downloads_api
 from .api import events as events_api
 from .api import library as library_api
@@ -22,6 +23,7 @@ from .context import AppContext
 from .db import Database
 from .events import EventBus
 from .services.accounts import AccountsService
+from .services.audiobookshelf import AudiobookshelfService
 from .services.downloads import DownloadsService
 from .services.layout_move import LibraryMoveService
 from .services.library import LibraryService
@@ -56,6 +58,8 @@ def create_app(config: Config | None = None, db: Database | None = None,
         events = EventBus()
         events.attach(asyncio.get_running_loop())
         library = LibraryService(database, config, events)
+        audiobookshelf = AudiobookshelfService(database, events)
+        library.abs = audiobookshelf
         layout_move = LibraryMoveService(database, config, library)
         accounts = AccountsService(database, client, library)
 
@@ -77,16 +81,19 @@ def create_app(config: Config | None = None, db: Database | None = None,
         for worker in task_workers:
             worker.start()
         downloads.start()  # then fails downloads left with no live task
+        audiobookshelf.start()
 
         app.state.ctx = AppContext(config=config, db=database, audible=client, accounts=accounts, library=library,
                                    layout_move=layout_move,
                                    settings=settings, downloads=downloads, events=events, task_queue=task_queue,
-                                   task_registry=task_registry, task_workers=task_workers)
+                                   task_registry=task_registry, task_workers=task_workers,
+                                   audiobookshelf=audiobookshelf)
         log.info("ready: db=%s output=%s workers=%d", config.database_path, config.output_dir,
                  config.download_workers)
         try:
             yield
         finally:
+            await audiobookshelf.stop()
             await asyncio.gather(*(worker.stop() for worker in task_workers))
             if db is None:
                 database.close()
@@ -97,7 +104,7 @@ def create_app(config: Config | None = None, db: Database | None = None,
     def health():
         return "ok"
 
-    for module in (accounts_api, library_api, downloads_api, events_api, settings_api):
+    for module in (accounts_api, abs_api, library_api, downloads_api, events_api, settings_api):
         app.include_router(module.router, prefix="/api")
 
     # The built frontend, last so the API routes match first.

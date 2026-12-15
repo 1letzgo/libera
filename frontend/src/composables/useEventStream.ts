@@ -1,9 +1,10 @@
-import type { BookSummary, Download } from '@/api/client'
+import type { AbsStatus, BookSummary, Download } from '@/api/client'
 
 /** What each event type carries: the whole resource, as its REST endpoint returns it. */
 export interface StreamEvents {
   'download.updated': Download
   'book.updated': BookSummary
+  'abs.updated': AbsStatus
 }
 
 type Handler = (data: never) => void
