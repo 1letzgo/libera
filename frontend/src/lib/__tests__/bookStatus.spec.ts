@@ -25,4 +25,9 @@ describe('bookStatus', () => {
     expect(bookStatus({ download_status: 'downloaded', last_format: 'm4b', in_abs: false }).state).toBe('downloaded')
     expect(bookStatus({ download_status: 'not_downloaded', last_format: null, in_abs: null }).state).toBe('none')
   })
+
+  it('starts the sequence New -> Downloaded -> In library', () => {
+    expect(bookStatus({ download_status: 'not_downloaded', last_format: null, in_abs: false }).label).toBe('New')
+    expect(bookStatus({ download_status: 'not_downloaded', last_format: null, in_abs: null }).label).toBe('New')
+  })
 })

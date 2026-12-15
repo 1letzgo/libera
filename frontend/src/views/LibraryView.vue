@@ -346,12 +346,11 @@ const absConnected = computed(() => library.books.some((b) => b.in_abs !== null)
 const segments = computed(() => {
   const list: { value: Segment; label: string }[] = [
     { value: 'all', label: 'All' },
+    { value: 'new', label: 'New' },
     { value: 'downloaded', label: 'Downloaded' },
-    { value: 'not_downloaded', label: 'Not downloaded' },
   ]
-  // Only with an Audiobookshelf server connected: books it doesn't have yet.
-  if (absConnected.value || library.segment === 'new') list.splice(1, 0, { value: 'new', label: 'New' })
-  if (absConnected.value || library.segment === 'in_library') list.splice(2, 0, { value: 'in_library', label: 'In library' })
+  // The end state; only with an Audiobookshelf server connected.
+  if (absConnected.value || library.segment === 'in_library') list.push({ value: 'in_library', label: 'In library' })
   // Only shown while a download is running. Hidden and removed also stay while they are the current tab.
   if (library.segmentBooks.in_progress.length) list.push({ value: 'in_progress', label: 'In progress' })
   if (library.segmentBooks.hidden.length || library.segment === 'hidden') list.push({ value: 'hidden', label: 'Hidden' })

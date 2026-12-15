@@ -18,7 +18,7 @@ export const sortOptions: { value: LibrarySort; label: string; defaultOrder: Sor
   { value: 'downloaded', label: 'Recently downloaded', defaultOrder: 'desc' },
 ]
 
-export type Segment = 'all' | 'new' | 'in_library' | 'downloaded' | 'not_downloaded' | 'in_progress' | 'hidden' | 'removed'
+export type Segment = 'all' | 'new' | 'downloaded' | 'in_library' | 'in_progress' | 'hidden' | 'removed'
 export type ViewMode = 'list' | 'grid'
 
 const PAGE = 500 // the API's largest page; the whole library is loaded so counts and "select all" are exact
@@ -108,15 +108,16 @@ export const useLibraryStore = defineStore('library', () => {
 
   const stateOf = (b: BookSummary) => bookStatus(b, downloads.latestFor(b.id)).state
 
-  // Books that count as "in the library": not removed from Audible, not hidden.
-  const shelved = computed(() => books.value.filter((b) => !b.is_deleted && !b.is_hidden))
+  // Books that count as "in the library": not removed from Audible, not hidden, and not
+  // "Not downloadable" (Audible won't hand them out and they aren't on the server either).
+  const shelved = computed(() => books.value.filter((b) => !b.is_deleted && !b.is_hidden && stateOf(b) !== 'unavailable'))
 
   const segmentBooks = computed<Record<Segment, BookSummary[]>>(() => ({
     all: shelved.value,
-    new: shelved.value.filter((b) => b.in_abs === false), // not on the Audiobookshelf server yet
-    in_library: shelved.value.filter((b) => stateOf(b) === 'in_library'),
     downloaded: shelved.value.filter((b) => stateOf(b) === 'downloaded'),
-    not_downloaded: shelved.value.filter((b) => !['downloaded', 'in_library'].includes(stateOf(b))),
+    // The status sequence: New -> Downloaded -> In library (on the Audiobookshelf server).
+    new: shelved.value.filter((b) => !['downloaded', 'in_library'].includes(stateOf(b))),
+    in_library: shelved.value.filter((b) => stateOf(b) === 'in_library'),
     in_progress: shelved.value.filter((b) => ['queued', 'downloading'].includes(stateOf(b))),
     hidden: books.value.filter((b) => b.is_hidden && !b.is_deleted),
     removed: books.value.filter((b) => b.is_deleted),

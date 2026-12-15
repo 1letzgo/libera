@@ -51,7 +51,7 @@ export function bookStatus(
   if (book.download_status === 'error') {
     return { state: 'error', label: 'Failed · try again', text: 'text-warn-ink', dot: 'bg-warn', percent: 0 }
   }
-  return { state: 'none', label: 'Not downloaded', text: 'text-ink-soft', dot: 'bg-line', percent: 0 }
+  return { state: 'none', label: 'New', text: 'text-ink-soft', dot: 'bg-line', percent: 0 }
 }
 
 /** "Jane Author · read by Joe Narrator" */
