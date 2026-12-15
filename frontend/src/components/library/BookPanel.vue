@@ -29,6 +29,8 @@
           <span v-if="book.series.length">{{ book.series[0]!.name }}<template v-if="book.series[0]!.index"> #{{ book.series[0]!.index }}</template></span>
           <span v-if="book.audible_rating">★ {{ book.audible_rating.toFixed(1) }}</span>
           <span v-if="book.publisher">{{ book.publisher }}</span>
+          <!-- With Audiobookshelf connected the ASIN is what the "In library" check matches on. -->
+          <span v-if="absConnected" title="ASIN (matched against Audiobookshelf)">ASIN {{ book.audible_id }}</span>
         </p>
       </div>
 
@@ -185,6 +187,7 @@ const job = computed(() => downloads.latestFor(props.bookId))
 const summary = computed(() => library.books.find((b) => b.id === props.bookId))
 // The list's copy is the fresher one after a sync; null means "not known yet".
 const hasPdf = computed(() => (summary.value ?? book.value)?.has_pdf === true)
+const absConnected = computed(() => ((summary.value ?? book.value)?.in_abs ?? null) !== null)
 const isDownloadable = computed(() => (summary.value ?? book.value)?.is_downloadable !== false)
 const status = computed(() =>
   bookStatus(summary.value ?? book.value ?? { download_status: 'not_downloaded', last_format: null, is_downloadable: true, in_abs: null }, job.value),
